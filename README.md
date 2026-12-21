@@ -146,6 +146,62 @@ The exit code is:
 - `0`: healthy
 - `1`: one or more thresholds exceeded
 
+## Email alerts
+
+The system-health script can send an email only when an alert occurs.
+
+Example with environment variables in PowerShell:
+
+```powershell
+$env:SMTP_HOST = "smtp.gmail.com"
+$env:SMTP_PORT = "587"
+$env:SMTP_USER = "your-email@gmail.com"
+$env:SMTP_PASSWORD = "your-app-password"
+$env:SMTP_FROM = "your-email@gmail.com"
+$env:SMTP_TO = "recipient@example.com"
+
+python scripts\system_health_monitor.py --cpu 80 --memory 80 --disk 80
+```
+
+For multiple recipients, separate addresses with commas:
+
+```text
+SMTP_TO=recipient1@example.com,recipient2@example.com
+```
+
+Pass email settings directly:
+
+```powershell
+python scripts\system_health_monitor.py `
+  --smtp-host smtp.gmail.com `
+  --smtp-port 587 `
+  --smtp-user "your-email@gmail.com" `
+  --smtp-password "your-app-password" `
+  --smtp-from "your-email@gmail.com" `
+  --smtp-to "recipient@example.com"
+```
+
+For an SMTP server that does not use STARTTLS:
+
+```powershell
+python scripts\system_health_monitor.py --smtp-no-tls --smtp-to "recipient@example.com"
+```
+
+Email sending requires:
+
+- SMTP host
+- SMTP sender
+- One or more recipients
+- A valid SMTP username/password when authentication is required
+
+Gmail requires an App Password instead of the normal account password. Do not commit SMTP passwords to GitHub.
+
+Clear the PowerShell environment after testing:
+
+```powershell
+Remove-Item Env:SMTP_HOST,Env:SMTP_PORT,Env:SMTP_USER,Env:SMTP_PASSWORD,Env:SMTP_FROM,Env:SMTP_TO
+```
+
 Example healthy console output:
 
 ```text

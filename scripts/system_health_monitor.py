@@ -4,9 +4,11 @@ import argparse
 import json
 import logging
 import os
+import smtplib
 import sys
 from pathlib import Path
 from typing import Optional
+from email.message import EmailMessage
 
 import psutil
 
@@ -32,6 +34,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--log")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--smtp-host", default=os.environ.get("SMTP_HOST"))
+    parser.add_argument("--smtp-port", type=int, default=int(os.environ.get("SMTP_PORT", "587")))
+    parser.add_argument("--smtp-user", default=os.environ.get("SMTP_USER"))
+    parser.add_argument("--smtp-password", default=os.environ.get("SMTP_PASSWORD"))
+    parser.add_argument("--smtp-from", default=os.environ.get("SMTP_FROM"))
+    parser.add_argument("--smtp-to", action="append", default=None)
+    parser.add_argument("--smtp-no-tls", action="store_true")
     args = parser.parse_args()
 
     for name in ("cpu", "memory", "disk"):
@@ -108,6 +117,51 @@ def configure_logging(log_file: Optional[str]) -> logging.Logger:
     return logger
 
 
+def send_email_alert(args: argparse.Namespace, report: dict) -> None:
+    recipients = args.smtp_to
+    if not recipients:
+        recipients = [
+            recipient.strip()
+            for recipient in os.environ.get("SMTP_TO", "").split(",")
+            if recipient.strip()
+        ]
+
+    if not recipients:
+        return
+    if not args.smtp_host or not args.smtp_from:
+        raise ValueError(
+            "SMTP_HOST and SMTP_FROM are required when SMTP_TO is configured"
+        )
+
+    message = EmailMessage()
+    message["Subject"] = f"System Health ALERT: {args.path}"
+    message["From"] = args.smtp_from
+    message["To"] = ", ".join(recipients)
+    message.set_content(
+        "\n".join(
+            [
+                f"Status: {report['status']}",
+                f"Host: {os.environ.get('COMPUTERNAME') or os.uname().nodename}",
+                f"Path: {args.path}",
+                f"CPU: {report['cpu_percent']:.1f}%",
+                f"Memory: {report['memory_percent']:.1f}%",
+                f"Disk: {report['disk_percent']}",
+                f"Processes: {report['process_count']}",
+                "",
+                "Alerts:",
+                *report["alerts"],
+            ]
+        )
+    )
+
+    with smtplib.SMTP(args.smtp_host, args.smtp_port, timeout=10) as server:
+        if not args.smtp_no_tls:
+            server.starttls()
+        if args.smtp_user:
+            server.login(args.smtp_user, args.smtp_password or "")
+        server.send_message(message)
+
+
 def main() -> int:
     args = parse_args()
     report = collect_report(args)
@@ -129,6 +183,12 @@ def main() -> int:
     logger = configure_logging(args.log)
     if report["status"] == "ALERT":
         logger.warning(output)
+        if args.smtp_to or os.environ.get("SMTP_TO"):
+            try:
+                send_email_alert(args, report)
+                logger.info("Alert email sent to configured recipients")
+            except (smtplib.SMTPException, OSError, ValueError) as error:
+                logger.error("Failed to send alert email: %s", error)
         return 1
 
     logger.info(output)

@@ -67,6 +67,10 @@ class SystemHealthTests(unittest.TestCase):
         self.assertEqual(report["status"], "ALERT")
         self.assertGreaterEqual(len(report["alerts"]), 4)
 
+    def test_default_disk_path_is_platform_valid(self):
+        path = system_health.default_disk_path()
+        self.assertTrue(path)
+
 
 class ApplicationHealthTests(unittest.TestCase):
     def make_args(self, url="https://example.com"):
