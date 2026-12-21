@@ -3,10 +3,17 @@
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
 import psutil
+
+
+def default_disk_path() -> str:
+    if os.name == "nt":
+        return os.environ.get("SystemDrive", "C:") + "\\"
+    return "/"
 
 
 def parse_args() -> argparse.Namespace:
@@ -17,7 +24,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--memory", type=float, default=80.0)
     parser.add_argument("--disk", type=float, default=80.0)
     parser.add_argument("--processes", type=int, default=500)
-    parser.add_argument("--path", default="/")
+    parser.add_argument(
+        "--path",
+        default=default_disk_path(),
+        help="Filesystem path or Windows drive to check",
+    )
     parser.add_argument("--log")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
