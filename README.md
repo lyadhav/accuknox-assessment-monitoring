@@ -1,11 +1,45 @@
 # Problem Statement 2
 
-This standalone project implements two Python objectives:
+This standalone project implements two selected objectives from Problem Statement 2:
 
 1. System Health Monitoring Script
 2. Application Health Checker
 
-It is independent of the Wisecow repository.
+It is independent of the Wisecow repository and uses Python standard libraries plus `psutil`.
+
+## Selected objectives
+
+### 1. System Health Monitoring Script
+
+The script checks:
+
+- CPU utilization
+- Memory utilization
+- Disk utilization
+- Running process count
+
+If a metric exceeds its configured threshold, the script prints an `ALERT`, writes it to an optional log file, and exits with status `1`.
+
+### 2. Application Health Checker
+
+The script sends an HTTP/HTTPS request and reports whether an application is `UP` or `DOWN`.
+
+HTTP status codes are classified using a configurable accepted range:
+
+- Default minimum: `200`
+- Default maximum: `399`
+- Default timeout: `5` seconds
+
+It exits with status `0` when the application is `UP` and status `1` when it is unavailable or returns an unsuccessful status.
+
+## Implemented files
+
+| File | Purpose |
+|---|---|
+| `scripts/system_health_monitor.py` | Collects system health metrics and emits alerts |
+| `scripts/application_health_checker.py` | Checks application availability through HTTP/HTTPS |
+| `tests/test_monitoring_scripts.py` | Unit tests for healthy, alert, and JSON behavior |
+| `requirements.txt` | Python dependency declarations |
 
 ## Structure
 
@@ -26,29 +60,43 @@ Problem-Statement-2/
 - `pip`
 - Linux or Windows
 
-Install the dependency:
+Verify Python:
 
 ```powershell
-cd C:\Users\NSDas\Documents\Tasks\lyadhav\Problem-Statement-2
-python -m pip install -r requirements.txt
+python --version
+python -m pip --version
 ```
 
-Linux equivalent:
+If using the installed Python 3.15 executable on Windows:
+
+```powershell
+$python = "$env:LOCALAPPDATA\Programs\Python\Python315\python.exe"
+& $python --version
+& $python -m pip --version
+```
+
+Install the dependency:
 
 ```bash
-cd /path/to/Problem-Statement-2
-python3 -m pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ## System Health Monitoring
 
-Run:
+Run with defaults:
 
 ```powershell
 python scripts/system_health_monitor.py
 ```
 
-The script reports CPU usage, memory usage, disk usage, and running process count.
+Default thresholds:
+
+| Metric | Default threshold |
+|---|---:|
+| CPU | 80% |
+| Memory | 80% |
+| Disk | 80% |
+| Processes | 500 |
 
 Customize thresholds:
 
@@ -60,7 +108,12 @@ python scripts/system_health_monitor.py `
   --processes 500
 ```
 
-Check disk usage for a specific path:
+The disk default is OS-aware:
+
+- Linux: `/`
+- Windows: the system drive, normally `C:\`
+
+Check disk usage for another path:
 
 ```powershell
 python scripts/system_health_monitor.py --path C:\
@@ -78,14 +131,41 @@ Output JSON:
 python scripts/system_health_monitor.py --json
 ```
 
+The JSON report includes:
+
+- Overall status
+- CPU percentage
+- Memory percentage
+- Disk percentage
+- Process count
+- Triggered alerts
+- Configured thresholds
+
 The exit code is:
 
 - `0`: healthy
 - `1`: one or more thresholds exceeded
 
+Example healthy console output:
+
+```text
+Status: HEALTHY
+CPU usage: 12.3%
+Memory usage: 45.2%
+Disk usage (/): 61.0%
+Running processes: 233
+```
+
+Example alert console output:
+
+```text
+Status: ALERT
+ALERT: Memory usage 86.3% exceeds 80.0%
+```
+
 ## Application Health Checker
 
-Check an application:
+Check a public application:
 
 ```powershell
 python scripts/application_health_checker.py https://example.com
@@ -126,10 +206,67 @@ The exit code is:
 - `0`: application is UP
 - `1`: application is DOWN or returned an unsuccessful HTTP status
 
+Example:
+
+```text
+Application: https://wisecow.local
+Status: UP
+HTTP status: 200
+Detail: ; content-type=unknown
+```
+
+Test a down application:
+
+```powershell
+python scripts/application_health_checker.py http://localhost:1 --timeout 2
+echo $LASTEXITCODE
+```
+
+Expected status: `DOWN`; expected exit code: `1`.
+
 ## Tests
 
 Run unit tests:
 
 ```powershell
 python -m unittest discover -s tests -v
+```
+
+The tests verify:
+
+- A healthy system report
+- Alerts for CPU, memory, disk, and process thresholds
+- JSON report formatting
+
+Expected test output:
+
+```text
+Ran 3 tests
+OK
+```
+
+## Complete verification sequence
+
+```powershell
+cd C:\Users\NSDas\Documents\Tasks\lyadhav\Problem-Statement-2
+
+$python = "$env:LOCALAPPDATA\Programs\Python\Python315\python.exe"
+
+& $python -m pip install -r requirements.txt
+& $python -m unittest discover -s tests -v
+
+& $python scripts\system_health_monitor.py
+& $python scripts\application_health_checker.py https://wisecow.local --insecure
+& $python scripts\application_health_checker.py http://localhost:1 --timeout 2
+```
+
+## Linux usage
+
+Use `python3` instead of `python`:
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 -m unittest discover -s tests -v
+python3 scripts/system_health_monitor.py
+python3 scripts/application_health_checker.py https://example.com
 ```
