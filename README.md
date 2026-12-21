@@ -236,6 +236,9 @@ The tests verify:
 
 - A healthy system report
 - Alerts for CPU, memory, disk, and process thresholds
+- Successful HTTP `200`
+- Unsuccessful HTTP `404`
+- Unreachable application behavior
 - JSON report formatting
 
 Expected test output:

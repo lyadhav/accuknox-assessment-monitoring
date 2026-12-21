@@ -6,6 +6,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import Optional
 
 import psutil
 
@@ -46,16 +47,24 @@ def parse_args() -> argparse.Namespace:
 def collect_report(args: argparse.Namespace) -> dict:
     cpu_percent = psutil.cpu_percent(interval=1)
     memory = psutil.virtual_memory()
-    disk = psutil.disk_usage(args.path)
     process_count = len(psutil.pids())
 
     alerts = []
+    disk_error = None
+    try:
+        disk = psutil.disk_usage(args.path)
+        disk_percent = round(disk.percent, 1)
+    except (OSError, ValueError) as error:
+        disk_error = str(error)
+        disk_percent = None
+        alerts.append(f"Disk check failed for {args.path}: {disk_error}")
+
     if cpu_percent > args.cpu:
         alerts.append(f"CPU usage {cpu_percent:.1f}% exceeds {args.cpu:.1f}%")
     if memory.percent > args.memory:
         alerts.append(f"Memory usage {memory.percent:.1f}% exceeds {args.memory:.1f}%")
-    if disk.percent > args.disk:
-        alerts.append(f"Disk usage {disk.percent:.1f}% exceeds {args.disk:.1f}%")
+    if disk_percent is not None and disk_percent > args.disk:
+        alerts.append(f"Disk usage {disk_percent:.1f}% exceeds {args.disk:.1f}%")
     if process_count > args.processes:
         alerts.append(f"Process count {process_count} exceeds {args.processes}")
 
@@ -63,9 +72,10 @@ def collect_report(args: argparse.Namespace) -> dict:
         "status": "ALERT" if alerts else "HEALTHY",
         "cpu_percent": round(cpu_percent, 1),
         "memory_percent": round(memory.percent, 1),
-        "disk_percent": round(disk.percent, 1),
+        "disk_percent": disk_percent,
         "process_count": process_count,
         "alerts": alerts,
+        "disk_error": disk_error,
         "thresholds": {
             "cpu_percent": args.cpu,
             "memory_percent": args.memory,
@@ -75,7 +85,7 @@ def collect_report(args: argparse.Namespace) -> dict:
     }
 
 
-def configure_logging(log_file: str | None) -> logging.Logger:
+def configure_logging(log_file: Optional[str]) -> logging.Logger:
     logger = logging.getLogger("system-health")
     logger.setLevel(logging.INFO)
     logger.propagate = False
@@ -106,7 +116,11 @@ def main() -> int:
             f"Status: {report['status']}",
             f"CPU usage: {report['cpu_percent']:.1f}%",
             f"Memory usage: {report['memory_percent']:.1f}%",
-            f"Disk usage ({args.path}): {report['disk_percent']:.1f}%",
+            (
+                f"Disk usage ({args.path}): unavailable"
+                if report["disk_percent"] is None
+                else f"Disk usage ({args.path}): {report['disk_percent']:.1f}%"
+            ),
             f"Running processes: {report['process_count']}",
             *(f"ALERT: {alert}" for alert in report["alerts"]),
         ]

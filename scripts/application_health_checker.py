@@ -4,6 +4,7 @@ import argparse
 import json
 import ssl
 import sys
+import socket
 import urllib.error
 import urllib.request
 
@@ -33,7 +34,12 @@ def parse_args() -> argparse.Namespace:
 
 
 def check_application(args: argparse.Namespace) -> dict:
-    context = ssl._create_unverified_context() if args.insecure else None
+    context = ssl.create_default_context()
+    if args.insecure:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    else:
+        context = None
     request = urllib.request.Request(
         args.url,
         headers={"User-Agent": "application-health-checker/1.0"},
@@ -57,7 +63,7 @@ def check_application(args: argparse.Namespace) -> dict:
             "http_status": None,
             "detail": str(error.reason),
         }
-    except TimeoutError:
+    except (TimeoutError, socket.timeout):
         return {
             "url": args.url,
             "status": "DOWN",

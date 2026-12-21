@@ -2,7 +2,8 @@ import importlib.util
 import unittest
 from argparse import Namespace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,53 @@ class SystemHealthTests(unittest.TestCase):
 
 
 class ApplicationHealthTests(unittest.TestCase):
+    def make_args(self, url="https://example.com"):
+        return Namespace(
+            url=url,
+            timeout=5.0,
+            insecure=False,
+            min_status=200,
+            max_status=399,
+            json=False,
+        )
+
+    @patch.object(application_health.urllib.request, "urlopen")
+    def test_http_200_is_up(self, urlopen):
+        response = MagicMock()
+        response.status = 200
+        response.reason = "OK"
+        response.headers.get.return_value = "text/html"
+        urlopen.return_value.__enter__.return_value = response
+
+        report = application_health.check_application(self.make_args())
+
+        self.assertEqual(report["status"], "UP")
+        self.assertEqual(report["http_status"], 200)
+
+    @patch.object(application_health.urllib.request, "urlopen")
+    def test_http_404_is_down(self, urlopen):
+        urlopen.side_effect = HTTPError(
+            "https://example.com/missing",
+            404,
+            "Not Found",
+            {},
+            None,
+        )
+
+        report = application_health.check_application(self.make_args())
+
+        self.assertEqual(report["status"], "DOWN")
+        self.assertEqual(report["http_status"], 404)
+
+    @patch.object(application_health.urllib.request, "urlopen")
+    def test_connection_failure_is_down(self, urlopen):
+        urlopen.side_effect = URLError("connection refused")
+
+        report = application_health.check_application(self.make_args("http://localhost:1"))
+
+        self.assertEqual(report["status"], "DOWN")
+        self.assertIsNone(report["http_status"])
+
     def test_format_json_report(self):
         report = {
             "url": "https://example.com",
